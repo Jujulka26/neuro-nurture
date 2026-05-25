@@ -4,8 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'start_page.dart';
 import 'signup_page.dart';
-import 'utils/pin_dialog_utils.dart';
-import 'controllers/music_controller.dart';
+import '../utils/pin_dialog_utils.dart';
+import '../controllers/music_controller.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});

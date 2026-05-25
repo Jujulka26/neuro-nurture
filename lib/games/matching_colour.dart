@@ -4,8 +4,8 @@ import 'dart:async';
 import 'dart:math';
 import 'package:neuro_nurture/services/firestore_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'controllers/music_controller.dart';
-import 'controllers/sound_controller.dart';
+import '../controllers/music_controller.dart';
+import '../controllers/sound_controller.dart';
 
 const Duration _revealItemDelay = Duration(milliseconds: 600);
 const Duration _postRevealAudioDelay = Duration(milliseconds: 300);
@@ -71,7 +71,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
   List<bool> showEachItem = [], itemEnabled = [];
   late AnimationController _wrongAnswerController, _correctAnswerController;
   bool _showWrongAnswerAnimation = false, _showCorrectAnswerAnimation = false;
-  int _voiceToggle = 0;
+  bool _voiceToggle = false;
   bool isProcessing = false, _canInteract = false;
   double _rawScore = 0.0;
   final double _maxPossibleRawScore = 7.0;
@@ -373,8 +373,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
       String finalFile = question.numCorrectAnswers > 1 ? 'audio/voiceovers/colours voice over.mp3' : 'audio/voiceovers/colour voice over.mp3';
       await _soundController.playSfx(finalFile);
 
-    } catch (e) {
-      // Handle any errors silently
+    } catch (_) {
     } finally {
       if (mounted) {
         setState(() {
@@ -385,11 +384,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
   }
 
   void _stopInstructionVoice() {
-    if (_isInstructionVoicePlaying) {
-      setState(() {
-        _isInstructionVoicePlaying = false;
-      });
-    }
+    _isInstructionVoicePlaying = false;
   }
 
   void onItemTap(Item item, int index) async {
@@ -459,8 +454,8 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
       _wrongAnswerController.reset();
       await _wrongAnswerController.forward();
 
-      String voiceFile = _voiceToggle == 0 ? 'audio/voiceovers/good try voice over.mp3' : 'audio/voiceovers/try again voice over.mp3';
-      _voiceToggle = 1 - _voiceToggle;
+      String voiceFile = !_voiceToggle ? 'audio/voiceovers/good try voice over.mp3' : 'audio/voiceovers/try again voice over.mp3';
+      _voiceToggle = !_voiceToggle;
       await _soundController.playSfx(voiceFile);
       if (!mounted) {
         return;
@@ -500,7 +495,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
           actions: <Widget>[
             ElevatedButton(
               onPressed: () async {
-                await _soundController.playSfx('audio/sfx/click sound.mp3');
+                await _soundController.playSfx(SoundController.clickSfx);
                 if (!dialogContext.mounted) {
                   return;
                 }
@@ -539,7 +534,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
 
       final String? userId = FirebaseAuth.instance.currentUser?.uid;
       if (userId != null) {
-        FirestoreService().saveGameScore(userId: userId, gameName: 'Colour Match', score: finalScore100);
+        await FirestoreService().saveGameScore(userId: userId, gameName: 'Colour Match', score: finalScore100);
       }
 
       await _soundController.playSfx('audio/voiceovers/awesome voice over.mp3');
@@ -574,7 +569,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: () async {
-                        await _soundController.playSfx('audio/sfx/click sound.mp3');
+                        await _soundController.playSfx(SoundController.clickSfx);
                         if (!dialogContext.mounted) {
                           return;
                         }
@@ -722,7 +717,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
                 child: Row(
                   children: [
                     GestureDetector(onTap: () {
-                      _soundController.playSfx('audio/sfx/click sound.mp3');
+                      _soundController.playSfx(SoundController.clickSfx);
                       Navigator.pop(context);
                     }, child: Image.asset('assets/images/ui/back button.png', width: 50, height: 50)),
                     const Spacer(),

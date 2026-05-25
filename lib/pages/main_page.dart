@@ -4,8 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'game_page.dart';
 import 'dashboard_page.dart';
-import 'widgets/settings_popup.dart';
-import 'controllers/sound_controller.dart';
+import '../widgets/settings_popup.dart';
+import '../controllers/sound_controller.dart';
 import 'login_page.dart';
 
 class MainPage extends StatefulWidget {
@@ -23,18 +23,8 @@ class _MainPageState extends State<MainPage> {
 
   final SoundController _soundController = SoundController();
 
-  @override
-  void initState() {
-    super.initState();
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-  }
-
   void _playClickSound() {
-    _soundController.playSfx('audio/sfx/click sound.mp3');
+    _soundController.playSfx(SoundController.clickSfx);
   }
 
   void _openSettings() {
@@ -113,7 +103,7 @@ class _MainPageState extends State<MainPage> {
               actions: <Widget>[
                 TextButton(
                   onPressed: () {
-                    _soundController.playSfx('audio/sfx/click sound.mp3');
+                    _soundController.playSfx(SoundController.clickSfx);
                     if (!dialogContext.mounted) return;
                     Navigator.of(dialogContext).pop();
                   },
@@ -121,6 +111,7 @@ class _MainPageState extends State<MainPage> {
                 ),
                 ElevatedButton(
                   onPressed: () async {
+                    _soundController.playSfx(SoundController.clickSfx);
                     setState(() {
                       errorMessage = null;
                     });
@@ -130,7 +121,6 @@ class _MainPageState extends State<MainPage> {
                       setState(() {
                         errorMessage = 'User not logged in. Please re-login.';
                       });
-                      _soundController.playSfx('audio/sfx/click sound.mp3');
                       return;
                     }
 
@@ -142,12 +132,10 @@ class _MainPageState extends State<MainPage> {
                         setState(() {
                           errorMessage = 'No PIN set for this user. Please set it via login/signup.';
                         });
-                        _soundController.playSfx('audio/sfx/click sound.mp3');
                         return;
                       }
 
                       if (pinController.text == storedPIN) {
-                        _soundController.playSfx('audio/sfx/click sound.mp3');
                         if (!dialogContext.mounted) return;
                         Navigator.of(dialogContext).pop();
                         if (!mounted) return;
@@ -160,13 +148,11 @@ class _MainPageState extends State<MainPage> {
                           errorMessage = 'Incorrect PIN!';
                         });
                         pinController.clear();
-                        _soundController.playSfx('audio/sfx/click sound.mp3');
                       }
                     } catch (e) {
                       setState(() {
                         errorMessage = 'Error verifying PIN: $e';
                       });
-                      _soundController.playSfx('audio/sfx/click sound.mp3');
                     }
                   },
                   child: const Text('Submit'),

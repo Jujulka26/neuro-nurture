@@ -9,10 +9,10 @@ class SettingsPopup extends StatefulWidget {
   const SettingsPopup({super.key, required this.onClose, required this.onLogout});
 
   @override
-  State<SettingsPopup> createState() => SettingsPopupState();
+  State<SettingsPopup> createState() => _SettingsPopupState();
 }
 
-class SettingsPopupState extends State<SettingsPopup> with TickerProviderStateMixin {
+class _SettingsPopupState extends State<SettingsPopup> with TickerProviderStateMixin {
   bool isMusicOn = MusicController().isMusicOn;
   bool isSoundOn = SoundController().isSoundOn;
 

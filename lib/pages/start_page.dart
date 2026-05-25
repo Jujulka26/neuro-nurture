@@ -59,7 +59,7 @@ class _StartPageState extends State<StartPage> with SingleTickerProviderStateMix
   }
 
   void _playClickSound() {
-    _soundController.playSfx('audio/sfx/click sound.mp3');
+    _soundController.playSfx(SoundController.clickSfx);
   }
 
   void _navigateToMainPage() {

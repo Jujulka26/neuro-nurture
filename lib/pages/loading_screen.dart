@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:lottie/lottie.dart';
-import 'controllers/music_controller.dart';
+import '../controllers/music_controller.dart';
 
 class LoadingScreen extends StatefulWidget {
   final Widget nextScreen;

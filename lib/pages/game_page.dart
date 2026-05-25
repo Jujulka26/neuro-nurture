@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'matching_colour.dart';
-import 'sorting_number.dart';
-import 'matching_shape.dart';
-import 'controllers/sound_controller.dart';
+import '../games/matching_colour.dart';
+import '../games/sorting_number.dart';
+import '../games/matching_shape.dart';
+import '../controllers/sound_controller.dart';
 import 'loading_screen.dart';
 
 class GamePage extends StatefulWidget {
@@ -16,7 +16,7 @@ class _GamePageState extends State<GamePage> {
   final SoundController _soundController = SoundController();
 
   void _playClickSound() {
-    _soundController.playSfx('audio/sfx/click sound.mp3');
+    _soundController.playSfx(SoundController.clickSfx);
   }
 
   @override

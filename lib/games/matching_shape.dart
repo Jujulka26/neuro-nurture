@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'controllers/sound_controller.dart';
-import 'controllers/music_controller.dart';
+import '../controllers/sound_controller.dart';
+import '../controllers/music_controller.dart';
+import '../services/firestore_service.dart';
 
 class ShapeGame extends StatefulWidget {
   const ShapeGame({super.key});
 
   @override
-  ShapeGameState createState() => ShapeGameState();
+  State<ShapeGame> createState() => _ShapeGameState();
 }
 
-class ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
+class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
   List<ShapeData> imageRandom = [];
   List<ShapeData> dragImage = [];
   int level = 1;
@@ -72,53 +72,16 @@ class ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
     });
   }
 
-  List<ShapeData> _getRandomImages() {
-    List<ShapeData> selectedShapes = [];
-    List<ShapeData> shuffledBaseShapes = List.from(baseShapes)..shuffle();
-    for (int i = 0; i < 3; i++) {
-      selectedShapes.add(shuffledBaseShapes[i % shuffledBaseShapes.length]);
-    }
-    selectedShapes.shuffle();
-    return selectedShapes;
-  }
+  List<ShapeData> _getRandomImages() => List.from(baseShapes)..shuffle();
 
-  List<ShapeData> _getDragImages() {
-    List<ShapeData> selectedShapes = [];
-    List<ShapeData> shuffledBaseCuteShapes = List.from(baseCuteShapes)..shuffle();
-    for (int i = 0; i < 3; i++) {
-      selectedShapes.add(shuffledBaseCuteShapes[i % shuffledBaseCuteShapes.length]);
-    }
-    selectedShapes.shuffle();
-    return selectedShapes;
-  }
-
-  void _playGameSound(String soundType) {
-    String soundPath;
-    switch (soundType) {
-      case 'click':
-        soundPath = 'audio/sfx/click sound.mp3';
-        break;
-      case 'correct':
-        soundPath = 'audio/sfx/correct sound.mp3';
-        break;
-      case 'wrong':
-        soundPath = 'audio/sfx/wrong sound.mp3';
-        break;
-      case 'gameOver':
-        soundPath = 'audio/sfx/gameover sound.mp3';
-        break;
-      default:
-        return;
-    }
-    _soundController.playSfx(soundPath);
-  }
+  List<ShapeData> _getDragImages() => List.from(baseCuteShapes)..shuffle();
 
   void _checkMatch(int dragIndex, int dropIndex) {
     final draggedShape = dragImage[dragIndex];
     final targetShape = imageRandom[dropIndex];
 
     if (draggedShape.id == targetShape.id) {
-      _playGameSound('correct');
+      _soundController.playSfx('audio/sfx/correct sound.mp3');
       setState(() {
         matched[dropIndex] = true;
       });
@@ -136,7 +99,7 @@ class ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
         }
       }
     } else {
-      _playGameSound('wrong');
+      _soundController.playSfx('audio/sfx/wrong sound.mp3');
       setState(() {
         life -= 1;
         if (life <= 0) {
@@ -170,7 +133,7 @@ class ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
 
   void _gameOver() {
     _saveData(score);
-    _playGameSound('gameOver');
+    _soundController.playSfx('audio/sfx/gameover sound.mp3');
 
     _showDialog(
       title: 'Game Over!',
@@ -242,7 +205,7 @@ class ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
                   alignment: Alignment.center,
                   child: ElevatedButton(
                     onPressed: () async {
-                      await _soundController.playSfx('audio/sfx/click sound.mp3');
+                      await _soundController.playSfx(SoundController.clickSfx);
                       if (!dialogContext.mounted) return;
                       Navigator.of(dialogContext).pop();
                       onPressed();
@@ -276,21 +239,13 @@ class ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
   Future<void> _saveData(int finalScoreToSave) async {
     final user = _auth.currentUser;
     if (user == null) return;
-
     try {
-      await FirebaseFirestore.instance.collection('game_scores').add({
-        'userId': user.uid,
-        'gameName': 'Group the Shapes',
-        'score': finalScoreToSave,
-        'timestamp': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      // ignore save errors
-    }
+      await FirestoreService().saveGameScore(userId: user.uid, gameName: 'Group the Shapes', score: finalScoreToSave);
+    } catch (_) {}
   }
 
   void _handleBackPage() {
-    _playGameSound('click');
+    _soundController.playSfx(SoundController.clickSfx);
     Future.delayed(const Duration(milliseconds: 500), () {
       if (!mounted) return;
       Navigator.pop(context);

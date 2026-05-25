@@ -8,15 +8,11 @@ class FirestoreService {
     required String gameName,
     required int score,
   }) async {
-    try {
-      await _firestore.collection('game_scores').add({
-        'userId': userId,
-        'gameName': gameName,
-        'score': score,
-        'timestamp': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      rethrow;
-    }
+    await _firestore.collection('game_scores').add({
+      'userId': userId,
+      'gameName': gameName,
+      'score': score,
+      'timestamp': FieldValue.serverTimestamp(),
+    });
   }
 }

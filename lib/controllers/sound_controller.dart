@@ -6,7 +6,10 @@ class SoundController {
   factory SoundController() => _instance;
   SoundController._internal();
 
+  static const String clickSfx = 'audio/sfx/click sound.mp3';
+
   bool _isSoundOn = true;
+  bool _isInitialized = false;
 
   final AudioPlayer _sfxPlayer = AudioPlayer();
   final AudioPlayer _voiceOverPlayer = AudioPlayer();
@@ -14,6 +17,8 @@ class SoundController {
   bool get isSoundOn => _isSoundOn;
 
   Future<void> init() async {
+    if (_isInitialized) return;
+    _isInitialized = true;
     final prefs = await SharedPreferences.getInstance();
     _isSoundOn = prefs.getBool('isSoundOn') ?? true;
     await _sfxPlayer.setPlayerMode(PlayerMode.lowLatency);

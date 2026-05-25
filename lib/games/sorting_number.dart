@@ -46,8 +46,6 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
     super.dispose();
   }
 
-  void _playSound(String assetPath) => _soundController.playSfx(assetPath);
-  void _playVoiceOver(String assetPath) => _soundController.playVoiceOver(assetPath);
 
   void _generateQuestion(int questionNumber) {
     int numberOfElements;
@@ -56,7 +54,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
 
     _isAscending = questionNumber <= 6;
     _backgroundImagePath = _isAscending ? 'assets/images/ui/asc background image.png' : 'assets/images/ui/desc background image.png';
-    _playVoiceOver(_isAscending ? 'audio/voiceovers/small to large voice over.mp3' : 'audio/voiceovers/large to small voice over.mp3');
+    _soundController.playVoiceOver(_isAscending ? 'audio/voiceovers/small to large voice over.mp3' : 'audio/voiceovers/large to small voice over.mp3');
 
     if (_isAscending) {
       if (questionNumber <= 2) {
@@ -98,7 +96,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
         _numbersToDrag.remove(draggedNumber);
         _sortedSlots[targetIndex] = draggedNumber;
         _score++;
-        _playSound('audio/sfx/put sound.mp3');
+        _soundController.playSfx('audio/sfx/put sound.mp3');
 
         if (_numbersToDrag.isEmpty && _sortedSlots.every((e) => e != null)) {
           if (_currentQuestion == 6) {
@@ -113,7 +111,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
     } else {
       setState(() {
         _incorrectDrops++;
-        _playSound('audio/sfx/wrong sound.mp3');
+        _soundController.playSfx('audio/sfx/wrong sound.mp3');
       });
     }
   }
@@ -131,7 +129,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
         actions: <Widget>[
           ElevatedButton(
             onPressed: () {
-              _playSound('audio/sfx/click sound.mp3');
+              _soundController.playSfx(SoundController.clickSfx);
               Navigator.of(dialogContext).pop();
               _currentQuestion++;
               _generateQuestion(_currentQuestion);
@@ -149,7 +147,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
     double normalizedScore = (rawCalculatedScore / _maxPossibleRawScore) * 100;
     int finalScore100 = normalizedScore.round().clamp(0, 100);
 
-    if (isGameComplete) _playVoiceOver('audio/voiceovers/awesome voice over.mp3');
+    if (isGameComplete) _soundController.playVoiceOver('audio/voiceovers/awesome voice over.mp3');
 
     showDialog(
       context: context,
@@ -174,7 +172,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
         actions: <Widget>[
           ElevatedButton(
             onPressed: () async {
-              _playSound('audio/sfx/click sound.mp3');
+              _soundController.playSfx(SoundController.clickSfx);
               Navigator.of(dialogContext).pop();
               if (isGameComplete) {
                 final String? userId = FirebaseAuth.instance.currentUser?.uid;
@@ -243,7 +241,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       GestureDetector(
-                        onTap: () { _playSound('audio/sfx/click sound.mp3'); Navigator.pop(context); },
+                        onTap: () { _soundController.playSfx(SoundController.clickSfx); Navigator.pop(context); },
                         child: Padding(
                           padding: const EdgeInsets.all(8.0),
                           child: Image.asset('assets/images/ui/back button.png', width: 50, height: 50),

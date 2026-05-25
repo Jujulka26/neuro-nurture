@@ -38,22 +38,24 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<void> _fetchAllScores() async {
     final user = _auth.currentUser;
     if (user == null) {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
+      if (mounted) setState(() => _loading = false);
       return;
     }
 
     try {
-      for (String gameName in _gameScores.keys) {
-        QuerySnapshot snapshot = await _firestore
+      final gameNames = _gameScores.keys.toList();
+      final snapshots = await Future.wait(
+        gameNames.map((gameName) => _firestore
             .collection('game_scores')
             .where('userId', isEqualTo: user.uid)
             .where('gameName', isEqualTo: gameName)
-            .get();
+            .get()),
+      );
 
-        List<Map<String, dynamic>> scores = snapshot.docs.map((doc) {
-          final data = doc.data() as Map<String, dynamic>;
+      for (int i = 0; i < gameNames.length; i++) {
+        final gameName = gameNames[i];
+        List<Map<String, dynamic>> scores = snapshots[i].docs.map((doc) {
+          final data = doc.data();
           return {
             'score': (data['score'] as num?)?.toInt() ?? 0,
             'timestamp': (data['timestamp'] as Timestamp?)?.toDate(),
@@ -67,14 +69,10 @@ class _DashboardPageState extends State<DashboardPage> {
         _gameScores[gameName] = scores;
         _expanded[gameName] = false;
       }
-      if (mounted) {
-        setState(() => _loading = false);
-      }
+      if (mounted) setState(() => _loading = false);
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
-      }
-      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to load dashboard data: $e')),
         );
@@ -266,7 +264,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     lineTouchData: LineTouchData(
                       enabled: true,
                       touchTooltipData: LineTouchTooltipData(
-                        tooltipBgColor: Colors.blueAccent,
+                        getTooltipColor: (_) => Colors.blueAccent,
                         getTooltipItems: (touchedSpots) {
                           return touchedSpots.map((spot) {
                             return LineTooltipItem(
