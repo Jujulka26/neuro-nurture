@@ -21,6 +21,8 @@ class _GamePageState extends State<GamePage> {
 
   @override
   Widget build(BuildContext context) {
+    final double gap = MediaQuery.of(context).size.width < 700 ? 24 : 64;
+
     return Scaffold(
       backgroundColor: const Color(0xFFD6EAF8),
       body: SafeArea(
@@ -83,7 +85,7 @@ class _GamePageState extends State<GamePage> {
                         );
                       },
                     ),
-                    const SizedBox(width: 64),
+                    SizedBox(width: gap),
                     _buildGameCard(
                       context,
                       "Colour Match",
@@ -101,7 +103,7 @@ class _GamePageState extends State<GamePage> {
                         );
                       },
                     ),
-                    const SizedBox(width: 64),
+                    SizedBox(width: gap),
                     _buildGameCard(
                       context,
                       "Sort the Numbers",
@@ -135,9 +137,10 @@ class _GamePageState extends State<GamePage> {
       String imagePath,
       VoidCallback onTap,
       ) {
-    return SizedBox(
-      width: 160,
-      child: GestureDetector(
+    return Flexible(
+      child: SizedBox(
+        width: 160,
+        child: GestureDetector(
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(10),
@@ -156,13 +159,15 @@ class _GamePageState extends State<GamePage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.asset(
-                  imagePath,
-                  width: double.infinity,
-                  height: 180,
-                  fit: BoxFit.contain,
+              Flexible(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.asset(
+                    imagePath,
+                    width: double.infinity,
+                    height: 180,
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -178,6 +183,7 @@ class _GamePageState extends State<GamePage> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

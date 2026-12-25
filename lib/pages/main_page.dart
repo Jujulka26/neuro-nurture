@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'game_page.dart';
 import 'dashboard_page.dart';
 import '../widgets/settings_popup.dart';
+import '../controllers/music_controller.dart';
 import '../controllers/sound_controller.dart';
+import '../services/backend.dart';
+import '../utils/pin_dialog_utils.dart';
 import 'login_page.dart';
 
 class MainPage extends StatefulWidget {
@@ -17,9 +17,6 @@ class MainPage extends StatefulWidget {
 
 class _MainPageState extends State<MainPage> {
   bool _showSettingsPanel = false;
-
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   final SoundController _soundController = SoundController();
 
@@ -41,12 +38,8 @@ class _MainPageState extends State<MainPage> {
   }
 
   void _onLogoutRequested() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('isLoggedIn', false);
-
-    await _auth.signOut();
-
-    _closeSettingsPanel();
+    await Backend.auth.signOut();
+    MusicController().pauseMusic();
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
@@ -63,105 +56,13 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
-  void _navigateToDashboardPage() {
+  Future<void> _navigateToDashboardPage() async {
     _playClickSound();
-    _showPINPrompt();
-  }
-
-  void _showPINPrompt() {
-    TextEditingController pinController = TextEditingController();
-    String? errorMessage;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return AlertDialog(
-              title: const Text('Parental Access Required'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: pinController,
-                    keyboardType: TextInputType.number,
-                    obscureText: true,
-                    maxLength: 4,
-                    decoration: InputDecoration(
-                      hintText: 'Enter 4-digit PIN',
-                      errorText: errorMessage,
-                    ),
-                    onChanged: (value) {
-                      setState(() {
-                        errorMessage = null;
-                      });
-                    },
-                  ),
-                ],
-              ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () {
-                    _soundController.playSfx(SoundController.clickSfx);
-                    if (!dialogContext.mounted) return;
-                    Navigator.of(dialogContext).pop();
-                  },
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    _soundController.playSfx(SoundController.clickSfx);
-                    setState(() {
-                      errorMessage = null;
-                    });
-
-                    final user = _auth.currentUser;
-                    if (user == null) {
-                      setState(() {
-                        errorMessage = 'User not logged in. Please re-login.';
-                      });
-                      return;
-                    }
-
-                    try {
-                      DocumentSnapshot userDoc = await _firestore.collection('users').doc(user.uid).get();
-                      final String? storedPIN = (userDoc.data() as Map<String, dynamic>?)?['parentalPin'] as String?;
-
-                      if (storedPIN == null || storedPIN.isEmpty) {
-                        setState(() {
-                          errorMessage = 'No PIN set for this user. Please set it via login/signup.';
-                        });
-                        return;
-                      }
-
-                      if (pinController.text == storedPIN) {
-                        if (!dialogContext.mounted) return;
-                        Navigator.of(dialogContext).pop();
-                        if (!mounted) return;
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (context) => const DashboardPage()),
-                        );
-                      } else {
-                        setState(() {
-                          errorMessage = 'Incorrect PIN!';
-                        });
-                        pinController.clear();
-                      }
-                    } catch (e) {
-                      setState(() {
-                        errorMessage = 'Error verifying PIN: $e';
-                      });
-                    }
-                  },
-                  child: const Text('Submit'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+    final bool isParent = await showPinPrompt(context);
+    if (!isParent || !mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const DashboardPage()),
     );
   }
 
@@ -171,53 +72,56 @@ class _MainPageState extends State<MainPage> {
       backgroundColor: const Color(0xFFD6EAF8),
       body: SafeArea(
         child: Stack(
+          fit: StackFit.expand,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 42),
-                Center(
-                  child: Image.asset(
-                    'assets/images/ui/logo.png',
-                    width: 280,
-                    height: 95,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Center(
-                  child: SizedBox(
-                    width: MediaQuery.of(context).size.width * 0.75,
-                    child: _menuButton(
-                      imageAsset: 'assets/images/ui/game icon.png',
-                      text: 'GAME',
-                      onPressed: _navigateToGamePage,
+            SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 42),
+                  Center(
+                    child: Image.asset(
+                      'assets/images/ui/logo.png',
+                      width: 280,
+                      height: 95,
+                      fit: BoxFit.contain,
                     ),
                   ),
-                ),
-                Center(
-                  child: SizedBox(
-                    width: MediaQuery.of(context).size.width * 0.75,
-                    child: _menuButton(
-                      imageAsset: 'assets/images/ui/dashboard icon.png',
-                      text: 'DASHBOARD',
-                      onPressed: _navigateToDashboardPage,
+                  const SizedBox(height: 10),
+                  Center(
+                    child: SizedBox(
+                      width: MediaQuery.of(context).size.width * 0.75,
+                      child: _menuButton(
+                        imageAsset: 'assets/images/ui/game icon.png',
+                        text: 'GAME',
+                        onPressed: _navigateToGamePage,
+                      ),
                     ),
                   ),
-                ),
-                Center(
-                  child: SizedBox(
-                    width: MediaQuery.of(context).size.width * 0.75,
-                    child: _menuButton(
-                      icon: Icons.lock,
-                      text: 'LOCKED FEATURE',
-                      onPressed: () {
-                        _playClickSound();
-                      },
+                  Center(
+                    child: SizedBox(
+                      width: MediaQuery.of(context).size.width * 0.75,
+                      child: _menuButton(
+                        imageAsset: 'assets/images/ui/dashboard icon.png',
+                        text: 'DASHBOARD',
+                        onPressed: _navigateToDashboardPage,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  Center(
+                    child: SizedBox(
+                      width: MediaQuery.of(context).size.width * 0.75,
+                      child: _menuButton(
+                        icon: Icons.lock,
+                        text: 'LOCKED FEATURE',
+                        onPressed: () {
+                          _playClickSound();
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             Positioned(
               top: 0,
@@ -254,9 +158,13 @@ class _MainPageState extends State<MainPage> {
                       alignment: Alignment.topCenter,
                       child: Padding(
                         padding: const EdgeInsets.only(top: 80.0),
-                        child: SettingsPopup(
-                          onClose: _closeSettingsPanel,
-                          onLogout: _onLogoutRequested,
+                        // Only a tap outside the panel closes it
+                        child: GestureDetector(
+                          onTap: () {},
+                          child: SettingsPopup(
+                            onClose: _closeSettingsPanel,
+                            onLogout: _onLogoutRequested,
+                          ),
                         ),
                       ),
                     ),
@@ -298,7 +206,8 @@ class _MainPageState extends State<MainPage> {
     required VoidCallback? onPressed,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      // Closer together on small phones, so all three buttons fit
+      padding: EdgeInsets.symmetric(vertical: MediaQuery.of(context).size.height < 400 ? 5 : 12),
       child: GestureDetector(
         onTap: onPressed,
         child: Container(

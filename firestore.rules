@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// Every parent sees and changes only their own data.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /game_scores/{score} {
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['userId', 'gameName', 'score', 'timestamp'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.gameName is string
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 100
+        && request.resource.data.timestamp == request.time;
+    }
+  }
+}

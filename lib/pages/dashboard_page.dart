@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../services/backend.dart';
+import '../services/pin_service.dart';
+import '../utils/pin_dialog_utils.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -11,9 +13,6 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-
   final Map<String, List<Map<String, dynamic>>> _gameScores = {
     'Group the Shapes': [],
     'Colour Match': [],
@@ -36,7 +35,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _fetchAllScores() async {
-    final user = _auth.currentUser;
+    final user = Backend.auth.currentUser;
     if (user == null) {
       if (mounted) setState(() => _loading = false);
       return;
@@ -45,7 +44,7 @@ class _DashboardPageState extends State<DashboardPage> {
     try {
       final gameNames = _gameScores.keys.toList();
       final snapshots = await Future.wait(
-        gameNames.map((gameName) => _firestore
+        gameNames.map((gameName) => Backend.firestore
             .collection('game_scores')
             .where('userId', isEqualTo: user.uid)
             .where('gameName', isEqualTo: gameName)
@@ -54,27 +53,26 @@ class _DashboardPageState extends State<DashboardPage> {
 
       for (int i = 0; i < gameNames.length; i++) {
         final gameName = gameNames[i];
-        List<Map<String, dynamic>> scores = snapshots[i].docs.map((doc) {
+        final List<Map<String, dynamic>> scores = snapshots[i].docs.map((doc) {
           final data = doc.data();
           return {
             'score': (data['score'] as num?)?.toInt() ?? 0,
-            'timestamp': (data['timestamp'] as Timestamp?)?.toDate(),
+            // A score that is still waiting for internet has no time yet
+            'timestamp': (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
           };
         }).toList();
 
-        scores.removeWhere((s) => s['timestamp'] == null);
         scores.sort((a, b) => (b['timestamp'] as DateTime).compareTo(a['timestamp'] as DateTime));
-        if (scores.length > 10) scores = scores.take(10).toList();
 
         _gameScores[gameName] = scores;
-        _expanded[gameName] = false;
+        _expanded.putIfAbsent(gameName, () => false);
       }
       if (mounted) setState(() => _loading = false);
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load dashboard data: $e')),
+          SnackBar(content: Text('Failed to load dashboard data. ${firebaseMessage(e)}')),
         );
       }
     }
@@ -127,7 +125,7 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _buildGameCard(String game, List<Map<String, dynamic>> scores) {
     final stats = _calculateStats(game, scores);
     final isExpanded = _expanded[game] ?? false;
-    final reversedScores = List<Map<String, dynamic>>.from(scores.reversed);
+    final reversedScores = scores.take(10).toList().reversed.toList(); // the chart shows the last 10 games
 
     List<FlSpot> chartSpots = [];
     if (game == 'Group the Shapes') {
@@ -208,10 +206,13 @@ class _DashboardPageState extends State<DashboardPage> {
                 height: 200,
                 child: LineChart(
                   LineChartData(
+                    minY: 0,
+                    maxY: 100,
                     titlesData: FlTitlesData(
                       bottomTitles: AxisTitles(
                         sideTitles: SideTitles(
                           showTitles: true,
+                          interval: 1,
                           getTitlesWidget: (value, _) {
                             int index = value.toInt();
                             if (index >= 0 && index < reversedScores.length) {
@@ -254,6 +255,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     lineBarsData: [
                       LineChartBarData(
                         isCurved: true,
+                        preventCurveOverShooting: true,
                         color: Colors.white,
                         barWidth: 3,
                         belowBarData: BarAreaData(show: false),
@@ -286,161 +288,85 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _showResetParentalPinDialog() async {
-    TextEditingController oldPinController = TextEditingController();
-    TextEditingController newPinController = TextEditingController();
-    TextEditingController confirmNewPinController = TextEditingController();
-    String? generalErrorMessage;
+    final oldPinController = TextEditingController();
+    final newPinController = TextEditingController();
+    final confirmNewPinController = TextEditingController();
+    String? errorMessage;
+    bool isSaving = false;
 
-    void showSnackbar(String message, {bool isError = false}) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: isError ? Colors.red : null,
-        ),
-      );
-    }
-
-    return showDialog<void>(
+    final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (BuildContext dialogContext) {
-        return StatefulBuilder(
-          builder: (stfContext, setState) {
-            return AlertDialog(
-              title: const Text('Reset Parental PIN'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    TextField(
-                      controller: oldPinController,
-                      keyboardType: TextInputType.number,
-                      obscureText: true,
-                      maxLength: 4,
-                      decoration: const InputDecoration(
-                        hintText: 'Enter Old PIN',
-                        counterText: "",
-                        border: OutlineInputBorder(),
-                      ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) {
+          void showError(String message) => setState(() {
+                errorMessage = message;
+                isSaving = false;
+              });
+
+          Future<void> save() async {
+            if (newPinController.text.length != 4 || confirmNewPinController.text.length != 4) {
+              return showError('Both new PIN fields must be 4 digits.');
+            }
+            if (newPinController.text != confirmNewPinController.text) {
+              newPinController.clear();
+              confirmNewPinController.clear();
+              return showError('New PINs do not match.');
+            }
+            setState(() {
+              errorMessage = null;
+              isSaving = true;
+            });
+            try {
+              if (oldPinController.text != await PinService.read()) {
+                if (dialogContext.mounted) showError('Incorrect Old PIN.');
+                return;
+              }
+              await PinService.save(newPinController.text);
+              if (dialogContext.mounted) Navigator.of(dialogContext).pop(true);
+            } catch (e) {
+              if (dialogContext.mounted) showError('Failed to reset PIN. ${firebaseMessage(e)}');
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('Reset Parental PIN'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  pinField(oldPinController, 'Enter Old PIN'),
+                  const SizedBox(height: 16),
+                  pinField(newPinController, 'Enter New 4-digit PIN'),
+                  const SizedBox(height: 8),
+                  pinField(confirmNewPinController, 'Confirm New PIN'),
+                  if (errorMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: Text(errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 12)),
                     ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: newPinController,
-                      keyboardType: TextInputType.number,
-                      obscureText: true,
-                      maxLength: 4,
-                      decoration: const InputDecoration(
-                        hintText: 'Enter New 4-digit PIN',
-                        counterText: "",
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: confirmNewPinController,
-                      keyboardType: TextInputType.number,
-                      obscureText: true,
-                      maxLength: 4,
-                      decoration: const InputDecoration(
-                        hintText: 'Confirm New PIN',
-                        counterText: "",
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    if (generalErrorMessage != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8.0),
-                        child: Text(
-                          generalErrorMessage!,
-                          style: const TextStyle(color: Colors.red, fontSize: 12),
-                        ),
-                      ),
-                  ],
-                ),
+                ],
               ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () {
-                    if (!stfContext.mounted) return;
-                    Navigator.of(stfContext).pop();
-                  },
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    setState(() {
-                      generalErrorMessage = null;
-                    });
-
-                    final user = _auth.currentUser;
-                    if (user == null) {
-                      setState(() {
-                        generalErrorMessage = 'User not logged in. Cannot reset PIN.';
-                      });
-                      return;
-                    }
-
-                    try {
-                      DocumentSnapshot userDoc = await _firestore.collection('users').doc(user.uid).get();
-                      final String? storedPIN = (userDoc.data() as Map<String, dynamic>?)?['parentalPin'] as String?;
-
-                      if (storedPIN == null || storedPIN.isEmpty) {
-                        setState(() {
-                          generalErrorMessage = 'No existing PIN to reset for this user.';
-                        });
-                        return;
-                      }
-                      if (oldPinController.text != storedPIN) {
-                        setState(() {
-                          generalErrorMessage = 'Incorrect Old PIN.';
-                        });
-                        return;
-                      }
-
-                      if (newPinController.text.length != 4 || confirmNewPinController.text.length != 4) {
-                        setState(() {
-                          generalErrorMessage = 'Both new PIN fields must be 4 digits.';
-                        });
-                        return;
-                      }
-                      if (newPinController.text != confirmNewPinController.text) {
-                        setState(() {
-                          generalErrorMessage = 'New PINs do not match.';
-                          newPinController.clear();
-                          confirmNewPinController.clear();
-                        });
-                        return;
-                      }
-
-                      await _firestore.collection('users').doc(user.uid).set({
-                        'parentalPin': newPinController.text,
-                        'pinUpdated': FieldValue.serverTimestamp(),
-                      }, SetOptions(merge: true));
-
-                      showSnackbar('Parental PIN reset successfully!');
-                      if (!stfContext.mounted) return;
-                      Navigator.of(stfContext).pop();
-                    } on FirebaseException catch (e) {
-                      setState(() {
-                        generalErrorMessage = 'Failed to reset PIN: ${e.message ?? 'Unknown error'}';
-                      });
-                      showSnackbar(generalErrorMessage!, isError: true);
-                    } catch (e) {
-                      setState(() {
-                        generalErrorMessage = 'An unexpected error occurred: $e';
-                      });
-                      showSnackbar(generalErrorMessage!, isError: true);
-                    }
-                  },
-                  child: const Text('Reset PIN'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: isSaving ? null : () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: isSaving ? null : save,
+                child: const Text('Reset PIN'),
+              ),
+            ],
+          );
+        },
+      ),
     );
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Parental PIN reset successfully!')),
+      );
+    }
   }
 
   @override

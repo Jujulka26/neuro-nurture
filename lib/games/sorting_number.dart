@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'dart:math';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:neuro_nurture/services/firestore_service.dart';
 import 'package:neuro_nurture/controllers/music_controller.dart';
 import 'package:neuro_nurture/controllers/sound_controller.dart';
@@ -23,7 +22,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
   final Random _random = Random();
   int _score = 0;
   int _incorrectDrops = 0;
-  final double _maxPossibleRawScore = 32.0;
+  final double _maxPossibleRawScore = 34.0; // 3+3 + 4+4 + 5+5 + 5+5 numbers
   late AnimationController _animationController;
   late Animation<double> _scaleAnimation;
   final MusicController _musicController = MusicController();
@@ -34,7 +33,6 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
     super.initState();
     _animationController = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
     _scaleAnimation = Tween<double>(begin: 1.1, end: 1.0).animate(CurvedAnimation(parent: _animationController, curve: Curves.easeOut));
-    _soundController.init();
     _musicController.changeBackgroundMusic('audio/music/Piki - Happy Walking (freetouse.com).mp3', fadeIn: true);
     _generateQuestion(_currentQuestion);
   }
@@ -42,7 +40,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
   @override
   void dispose() {
     _animationController.dispose();
-    _musicController.changeBackgroundMusic('audio/music/background music.mp3', fadeIn: false);
+    _musicController.init();
     super.dispose();
   }
 
@@ -116,8 +114,15 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
     }
   }
 
-  void _showTransitionDialog() {
-    showDialog(
+  void _startNextQuestion() {
+    _currentQuestion++;
+    _generateQuestion(_currentQuestion);
+  }
+
+  // The games go on after a dialog closes, also when the phone's Back button
+  // closed it, or the child would be stuck.
+  Future<void> _showTransitionDialog() async {
+    await showDialog(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext dialogContext) => AlertDialog(
@@ -131,8 +136,6 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
             onPressed: () {
               _soundController.playSfx(SoundController.clickSfx);
               Navigator.of(dialogContext).pop();
-              _currentQuestion++;
-              _generateQuestion(_currentQuestion);
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.orange.shade600, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)), padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 12), elevation: 5),
             child: const Text('Start Challenge', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -140,16 +143,20 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
         ],
       ),
     );
+    if (mounted) _startNextQuestion();
   }
 
-  void _showCompletionDialog({required bool isGameComplete}) {
+  Future<void> _showCompletionDialog({required bool isGameComplete}) async {
     double rawCalculatedScore = _score - (_incorrectDrops * 0.5);
     double normalizedScore = (rawCalculatedScore / _maxPossibleRawScore) * 100;
     int finalScore100 = normalizedScore.round().clamp(0, 100);
 
-    if (isGameComplete) _soundController.playVoiceOver('audio/voiceovers/awesome voice over.mp3');
+    if (isGameComplete) {
+      FirestoreService().saveGameScore(gameName: 'Sort the Numbers', score: finalScore100);
+      _soundController.playVoiceOver('audio/voiceovers/awesome voice over.mp3');
+    }
 
-    showDialog(
+    await showDialog(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext dialogContext) => AlertDialog(
@@ -171,19 +178,9 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
         actionsAlignment: MainAxisAlignment.center,
         actions: <Widget>[
           ElevatedButton(
-            onPressed: () async {
+            onPressed: () {
               _soundController.playSfx(SoundController.clickSfx);
               Navigator.of(dialogContext).pop();
-              if (isGameComplete) {
-                final String? userId = FirebaseAuth.instance.currentUser?.uid;
-                if (userId != null) {
-                  await FirestoreService().saveGameScore(userId: userId, gameName: 'Sort the Numbers', score: finalScore100);
-                }
-                if (mounted) Navigator.of(context).pop();
-              } else {
-                _currentQuestion++;
-                _generateQuestion(_currentQuestion);
-              }
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.lightGreen.shade300, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)), padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 12), elevation: 5),
             child: Text(isGameComplete ? 'Done' : 'Next Question', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -191,6 +188,12 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
         ],
       ),
     );
+    if (!mounted) return;
+    if (isGameComplete) {
+      Navigator.of(context).pop();
+    } else {
+      _startNextQuestion();
+    }
   }
 
   Widget _buildScoreIcons({bool isInDialog = false, int? score100}) {
@@ -205,6 +208,8 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
+    final double gap = MediaQuery.of(context).size.height < 440 ? 6 : 20; // small phones
+
     TextSpan instructionTextSpan = TextSpan(
       children: [
         TextSpan(text: 'Level $_currentQuestion: Sort numbers from ', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.black87)),
@@ -236,7 +241,7 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  const SizedBox(height: 20),
+                  SizedBox(height: gap),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -261,12 +266,14 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: gap),
                   Text.rich(instructionTextSpan, textAlign: TextAlign.center),
-                  const SizedBox(height: 20),
+                  SizedBox(height: gap),
                   Expanded(
                     child: Center(
-                      child: Wrap(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Wrap(
                         spacing: 15.0,
                         runSpacing: 15.0,
                         alignment: WrapAlignment.center,
@@ -280,11 +287,12 @@ class _NumberSortingGameState extends State<NumberSortingGame> with SingleTicker
                           child: NumberCard(number: number),
                         )).toList(),
                       ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: gap),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 20),
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: gap),
                     decoration: BoxDecoration(color: Colors.white.withAlpha((0.7 * 255).round()), borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: Colors.black.withAlpha((0.1 * 255).round()), blurRadius: 10, offset: const Offset(0, 5))]),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,

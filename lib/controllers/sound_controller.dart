@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 
 class SoundController {
   static final SoundController _instance = SoundController._internal();
@@ -34,17 +35,18 @@ class SoundController {
     }
   }
 
-  Future<void> playSfx(String audioPath) async {
-    if (_isSoundOn) {
-      await _sfxPlayer.stop();
-      await _sfxPlayer.play(AssetSource(audioPath));
-    }
-  }
+  Future<void> playSfx(String audioPath) => _play(_sfxPlayer, audioPath);
 
-  Future<void> playVoiceOver(String audioPath) async {
-    if (_isSoundOn) {
-      await _voiceOverPlayer.stop();
-      await _voiceOverPlayer.play(AssetSource(audioPath));
+  Future<void> playVoiceOver(String audioPath) => _play(_voiceOverPlayer, audioPath);
+
+  Future<void> _play(AudioPlayer player, String audioPath) async {
+    if (!_isSoundOn) return;
+    try {
+      await player.stop();
+      await player.play(AssetSource(audioPath));
+    } catch (e) {
+      // The games wait for their sounds, so a sound problem must not stop them
+      debugPrint('Sound not played: $e');
     }
   }
 

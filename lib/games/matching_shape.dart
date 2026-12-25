@@ -1,5 +1,5 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../controllers/sound_controller.dart';
 import '../controllers/music_controller.dart';
 import '../services/firestore_service.dart';
@@ -11,7 +11,7 @@ class ShapeGame extends StatefulWidget {
   State<ShapeGame> createState() => _ShapeGameState();
 }
 
-class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
+class _ShapeGameState extends State<ShapeGame> {
   List<ShapeData> imageRandom = [];
   List<ShapeData> dragImage = [];
   int level = 1;
@@ -21,11 +21,6 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
 
   final SoundController _soundController = SoundController();
   final MusicController _musicController = MusicController();
-
-  late List<AnimationController> animationControllers;
-  late List<Animation<Offset>> animations;
-
-  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   final List<ShapeData> baseShapes = const [
     ShapeData(id: 'square', imagePath: 'assets/images/shapes/square3.png'),
@@ -42,26 +37,14 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _soundController.init();
     _musicController.changeBackgroundMusic('audio/music/Piki - Kitty (freetouse.com).mp3', fadeIn: true);
     _initializeGame();
-    _initializeAnimations();
   }
 
   @override
   void dispose() {
-    for (var controller in animationControllers) {
-      controller.dispose();
-    }
-    _musicController.changeBackgroundMusic('audio/music/background music.mp3', fadeIn: false);
+    _musicController.init();
     super.dispose();
-  }
-
-  void _initializeAnimations() {
-    animationControllers = List.generate(3, (index) =>
-        AnimationController(duration: const Duration(milliseconds: 300), vsync: this));
-    animations = animationControllers.map((controller) =>
-        Tween<Offset>(begin: Offset.zero, end: Offset.zero).animate(controller)).toList();
   }
 
   void _initializeGame() {
@@ -77,6 +60,9 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
   List<ShapeData> _getDragImages() => List.from(baseCuteShapes)..shuffle();
 
   void _checkMatch(int dragIndex, int dropIndex) {
+    // A shape held by another finger can still drop after the game ended
+    if (life <= 0) return;
+
     final draggedShape = dragImage[dragIndex];
     final targetShape = imageRandom[dropIndex];
 
@@ -102,17 +88,15 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
       _soundController.playSfx('audio/sfx/wrong sound.mp3');
       setState(() {
         life -= 1;
-        if (life <= 0) {
-          _gameOver();
-        }
       });
+      if (life <= 0) _gameOver();
     }
-    _resetAllDragPositions();
   }
 
   void _nextLevel() {
     if (level == 6) {
-      _saveData(score + 1);
+      setState(() => score += 1);
+      _saveData(score);
       _showDialog(
         title: 'Game Completed!',
         content: 'You completed all 6 levels! Your final score is: $score',
@@ -127,7 +111,6 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
         dragImage = _getDragImages();
         matched = List.generate(3, (index) => false);
       });
-      _resetAllDragPositions();
     }
   }
 
@@ -143,19 +126,13 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
     );
   }
 
-  void _resetAllDragPositions() {
-    for (var controller in animationControllers) {
-      controller.reset();
-    }
-  }
-
-  void _showDialog({
+  Future<void> _showDialog({
     required String title,
     required String content,
     required String buttonText,
     required VoidCallback onPressed,
-  }) {
-    showDialog(
+  }) async {
+    await showDialog(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext dialogContext) {
@@ -204,11 +181,9 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
                 Align(
                   alignment: Alignment.center,
                   child: ElevatedButton(
-                    onPressed: () async {
-                      await _soundController.playSfx(SoundController.clickSfx);
-                      if (!dialogContext.mounted) return;
+                    onPressed: () {
+                      _soundController.playSfx(SoundController.clickSfx);
                       Navigator.of(dialogContext).pop();
-                      onPressed();
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.lightGreen.shade300,
@@ -234,22 +209,16 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
         );
       },
     );
+    // Also when the phone's Back button closed it, or the child would be stuck
+    if (mounted) onPressed();
   }
 
-  Future<void> _saveData(int finalScoreToSave) async {
-    final user = _auth.currentUser;
-    if (user == null) return;
-    try {
-      await FirestoreService().saveGameScore(userId: user.uid, gameName: 'Group the Shapes', score: finalScoreToSave);
-    } catch (_) {}
-  }
+  void _saveData(int finalScoreToSave) =>
+      FirestoreService().saveGameScore(gameName: 'Group the Shapes', score: finalScoreToSave);
 
   void _handleBackPage() {
     _soundController.playSfx(SoundController.clickSfx);
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (!mounted) return;
-      Navigator.pop(context);
-    });
+    Navigator.pop(context);
   }
 
   @override
@@ -329,7 +298,9 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
   }
 
   Widget _buildGameArea() {
-    return Center(
+    return LayoutBuilder(builder: (context, constraints) {
+      final double size = min(90, (constraints.maxHeight - 20) / 2);
+      return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -351,8 +322,8 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
                   }
 
                   return Container(
-                    width: 90,
-                    height: 90,
+                    width: size,
+                    height: size,
                     decoration: BoxDecoration(
                       color: boxColor,
                       borderRadius: BorderRadius.circular(10),
@@ -389,8 +360,8 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
 
               if (isAlreadyMatched) {
                 return Container(
-                  width: 90,
-                  height: 90,
+                  width: size,
+                  height: size,
                   decoration: BoxDecoration(
                     color: Colors.grey.withAlpha((0.1 * 255).round()),
                     borderRadius: BorderRadius.circular(10),
@@ -402,29 +373,30 @@ class _ShapeGameState extends State<ShapeGame> with TickerProviderStateMixin {
                 data: dragIndex,
                 feedback: Material(
                   color: Colors.transparent,
-                  child: _buildShapeContainer(shape, isFeedback: true),
+                  child: _buildShapeContainer(shape, size, isFeedback: true),
                 ),
                 childWhenDragging: Container(
-                  width: 90,
-                  height: 90,
+                  width: size,
+                  height: size,
                   decoration: BoxDecoration(
                     color: Colors.grey.withAlpha((0.3 * 255).round()),
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                child: _buildShapeContainer(shape),
+                child: _buildShapeContainer(shape, size),
               );
             }).toList(),
           ),
         ],
       ),
     );
+    });
   }
 
-  Widget _buildShapeContainer(ShapeData shape, {bool isFeedback = false}) {
+  Widget _buildShapeContainer(ShapeData shape, double size, {bool isFeedback = false}) {
     return Container(
-      width: 90,
-      height: 90,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: isFeedback ? Colors.white.withAlpha((0.8 * 255).round()) : Colors.white,
         borderRadius: BorderRadius.circular(10),
