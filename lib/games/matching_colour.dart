@@ -3,7 +3,6 @@ import 'package:lottie/lottie.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:neuro_nurture/services/firestore_service.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../controllers/music_controller.dart';
 import '../controllers/sound_controller.dart';
 
@@ -414,11 +413,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
           return;
         }
 
-        await _soundController.playSfx(_colorVoice(item.color));
-
-        if (!mounted) {
-          return;
-        }
+        _soundController.playSfx(_colorVoice(item.color));
 
         setState(() {
           _showCorrectAnswerAnimation = false;
@@ -453,13 +448,13 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
 
       _wrongAnswerController.reset();
       await _wrongAnswerController.forward();
-
-      String voiceFile = !_voiceToggle ? 'audio/voiceovers/good try voice over.mp3' : 'audio/voiceovers/try again voice over.mp3';
-      _voiceToggle = !_voiceToggle;
-      await _soundController.playSfx(voiceFile);
       if (!mounted) {
         return;
       }
+
+      String voiceFile = !_voiceToggle ? 'audio/voiceovers/good try voice over.mp3' : 'audio/voiceovers/try again voice over.mp3';
+      _voiceToggle = !_voiceToggle;
+      _soundController.playSfx(voiceFile);
 
       await Future.delayed(const Duration(milliseconds: 500));
 
@@ -481,8 +476,8 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
   }
 
 
-  void _showLevelCompletionDialog() {
-    showDialog(
+  Future<void> _showLevelCompletionDialog() async {
+    await showDialog(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext dialogContext) {
@@ -494,13 +489,9 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
           actionsAlignment: MainAxisAlignment.center,
           actions: <Widget>[
             ElevatedButton(
-              onPressed: () async {
-                await _soundController.playSfx(SoundController.clickSfx);
-                if (!dialogContext.mounted) {
-                  return;
-                }
+              onPressed: () {
+                _soundController.playSfx(SoundController.clickSfx);
                 Navigator.of(dialogContext).pop();
-                _nextQuestion();
               },
               style: ElevatedButton.styleFrom(backgroundColor: Colors.lightGreen.shade300, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)), padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 12), elevation: 5),
               child: const Text('Next Question', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -509,6 +500,8 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
         );
       },
     );
+    // Also when the phone's Back button closed it, or the child would be stuck
+    _nextQuestion();
   }
 
   void _nextQuestion() async {
@@ -532,15 +525,9 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
       double normalizedScore = (_rawScore / _maxPossibleRawScore) * 100;
       int finalScore100 = normalizedScore.round().clamp(0, 100);
 
-      final String? userId = FirebaseAuth.instance.currentUser?.uid;
-      if (userId != null) {
-        await FirestoreService().saveGameScore(userId: userId, gameName: 'Colour Match', score: finalScore100);
-      }
+      FirestoreService().saveGameScore(gameName: 'Colour Match', score: finalScore100);
 
-      await _soundController.playSfx('audio/voiceovers/awesome voice over.mp3');
-      if (!mounted) {
-        return;
-      }
+      _soundController.playSfx('audio/voiceovers/awesome voice over.mp3');
 
       await showDialog(
         context: context,
@@ -568,15 +555,9 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: () async {
-                        await _soundController.playSfx(SoundController.clickSfx);
-                        if (!dialogContext.mounted) {
-                          return;
-                        }
+                      onPressed: () {
+                        _soundController.playSfx(SoundController.clickSfx);
                         Navigator.of(dialogContext).pop();
-                        if (mounted) {
-                          Navigator.pop(context);
-                        }
                       },
                       child: const Text('OK', style: TextStyle(color: Colors.white)),
                     ),
@@ -587,6 +568,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
           );
         },
       );
+      if (mounted) Navigator.pop(context);
     }
   }
 
@@ -632,7 +614,7 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
     _stopInstructionVoice();
     _wrongAnswerController.dispose();
     _correctAnswerController.dispose();
-    MusicController().changeBackgroundMusic('audio/music/background music.mp3', fadeIn: false);
+    MusicController().init();
     super.dispose();
   }
 
@@ -738,8 +720,16 @@ class _MatchingColourScreenState extends State<MatchingColourScreen> with Ticker
               ),
               const SizedBox(height: 20),
               Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text.rich(TextSpan(children: instructionSpans), textAlign: TextAlign.center))),
-              const SizedBox(height: 80),
-              Expanded(child: showOptions ? GridView.count(padding: const EdgeInsets.all(12), crossAxisCount: 5, crossAxisSpacing: 8, mainAxisSpacing: 8, childAspectRatio: 1.0, children: gridChildren) : const SizedBox()),
+              Expanded(
+                child: LayoutBuilder(builder: (context, constraints) {
+                  if (!showOptions) return const SizedBox();
+                  // Small phones get a smaller gap, then smaller pictures, so nothing is cut off
+                  final double cellWidth = (constraints.maxWidth - 2 * 12 - 4 * 8) / 5;
+                  final double gap = (constraints.maxHeight - 2 * 12 - cellWidth).clamp(30.0, 80.0);
+                  final double cellHeight = min(cellWidth, max(1.0, constraints.maxHeight - 2 * 12 - gap));
+                  return GridView.count(padding: EdgeInsets.fromLTRB(12, 12 + gap, 12, 12), crossAxisCount: 5, crossAxisSpacing: 8, mainAxisSpacing: 8, childAspectRatio: cellWidth / cellHeight, children: gridChildren);
+                }),
+              ),
               const SizedBox(height: 20),
             ],
           ),

@@ -18,6 +18,8 @@ class LoadingScreen extends StatefulWidget {
 }
 
 class _LoadingScreenState extends State<LoadingScreen> {
+  bool _gameOpened = false;
+
   @override
   void initState() {
     super.initState();
@@ -25,9 +27,17 @@ class _LoadingScreenState extends State<LoadingScreen> {
     _navigateToNextScreen();
   }
 
+  @override
+  void dispose() {
+    // Went back before the game opened, so the menu needs its music again
+    if (!_gameOpened) MusicController().init();
+    super.dispose();
+  }
+
   void _navigateToNextScreen() {
     Future.delayed(widget.loadingDuration, () {
       if (mounted) {
+        _gameOpened = true;
         Navigator.pushReplacement(
           context,
           PageRouteBuilder(

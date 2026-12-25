@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'controllers/music_controller.dart';
+import 'controllers/sound_controller.dart';
 import 'pages/login_page.dart';
 import 'pages/start_page.dart';
+import 'services/backend.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,9 +38,13 @@ class _MyAppState extends State<MyApp> {
   }
 
   Future<void> _checkLoginStatus() async {
-    final prefs = await SharedPreferences.getInstance();
+    await SoundController().init();
+    await MusicController().loadPreference();
+    // Firebase remembers the login itself
+    final user = await Backend.auth.authStateChanges().first;
+    if (!mounted) return;
     setState(() {
-      _isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
+      _isLoggedIn = user != null;
       _isLoading = false;
     });
   }

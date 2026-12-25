@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'login_page.dart';
 import 'start_page.dart';
+import '../services/backend.dart';
+import '../services/pin_service.dart';
 import '../utils/pin_dialog_utils.dart';
 import '../controllers/music_controller.dart';
 
@@ -16,9 +17,6 @@ class SignUpPage extends StatefulWidget {
 class _SignUpPageState extends State<SignUpPage> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
-
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   bool isLoading = false;
 
@@ -41,43 +39,12 @@ class _SignUpPageState extends State<SignUpPage> {
     });
 
     try {
-      UserCredential userCredential = await _auth.createUserWithEmailAndPassword(
+      await Backend.auth.createUserWithEmailAndPassword(
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
       );
 
-      if (!mounted) return;
-
-      final User? user = userCredential.user;
-
-      if (user == null) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Signup failed: User not created.')),
-        );
-        return;
-      }
-
-      DocumentSnapshot userDoc = await _firestore.collection('users').doc(user.uid).get();
-
-      if (!mounted) return;
-
-      final bool hasParentalPin = userDoc.exists && userDoc.data() is Map && (userDoc.data() as Map<String, dynamic>).containsKey('parentalPin');
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sign Up Successful!')),
-      );
-
-      if (!hasParentalPin) {
-        if (!mounted) return;
-        await showParentalPinSetupDialog(context, user.uid);
-      }
-
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const StartPage()),
-      );
+      await _continueToApp('Sign Up Successful!');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
@@ -104,6 +71,11 @@ class _SignUpPageState extends State<SignUpPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
       );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Sign up failed. ${firebaseMessage(e)}')),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -118,6 +90,25 @@ class _SignUpPageState extends State<SignUpPage> {
     emailController.dispose();
     passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _continueToApp(String message) async {
+    bool hasParentalPin = true;
+    try {
+      hasParentalPin = await PinService.read() != null;
+    } catch (_) {
+      // The account is fine. The dashboard asks for the PIN again later.
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    if (!hasParentalPin) {
+      await showParentalPinSetupDialog(context);
+      if (!mounted) return;
+    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => const StartPage()),
+    );
   }
 
   @override
