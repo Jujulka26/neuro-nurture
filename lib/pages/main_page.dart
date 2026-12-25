@@ -108,18 +108,6 @@ class _MainPageState extends State<MainPage> {
                       ),
                     ),
                   ),
-                  Center(
-                    child: SizedBox(
-                      width: MediaQuery.of(context).size.width * 0.75,
-                      child: _menuButton(
-                        icon: Icons.lock,
-                        text: 'LOCKED FEATURE',
-                        onPressed: () {
-                          _playClickSound();
-                        },
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -200,13 +188,12 @@ class _MainPageState extends State<MainPage> {
   }
 
   Widget _menuButton({
-    IconData? icon,
-    String? imageAsset,
+    required String imageAsset,
     required String text,
     required VoidCallback? onPressed,
   }) {
     return Padding(
-      // Closer together on small phones, so all three buttons fit
+      // Closer together on small phones, so both buttons fit
       padding: EdgeInsets.symmetric(vertical: MediaQuery.of(context).size.height < 400 ? 5 : 12),
       child: GestureDetector(
         onTap: onPressed,
@@ -230,14 +217,11 @@ class _MainPageState extends State<MainPage> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (imageAsset != null)
-                Image.asset(
-                  imageAsset,
-                  width: 24,
-                  height: 24,
-                )
-              else if (icon != null)
-                Icon(icon, size: 24, color: Colors.black87),
+              Image.asset(
+                imageAsset,
+                width: 24,
+                height: 24,
+              ),
               const SizedBox(width: 8),
               Text(
                 text,

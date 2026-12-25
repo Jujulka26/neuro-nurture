@@ -23,6 +23,10 @@ class SoundController {
     final prefs = await SharedPreferences.getInstance();
     _isSoundOn = prefs.getBool('isSoundOn') ?? true;
     await _sfxPlayer.setPlayerMode(PlayerMode.lowLatency);
+    // On Android every sound would otherwise take the audio focus and pause the music
+    const mixWithMusic = AudioContextAndroid(audioFocus: AndroidAudioFocus.none);
+    await _sfxPlayer.setAudioContext(AudioContext(android: mixWithMusic));
+    await _voiceOverPlayer.setAudioContext(AudioContext(android: mixWithMusic));
   }
 
   Future<void> toggleSound(bool isOn) async {

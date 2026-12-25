@@ -2,80 +2,80 @@
 
 # NeuroNurture
 
-**An educational mobile game for young learners, aged 5–8**
+**Learning games for children aged 5 to 8, with a progress dashboard for parents**
 
-*Built with Flutter · Powered by Firebase*
+<p>
+  <a href="https://github.com/Jujulka26/neuro-nurture/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Jujulka26/neuro-nurture/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white">
+  <img alt="Dart 3.8+" src="https://img.shields.io/badge/Dart%203.8%2B-0175C2?style=flat-square&logo=dart&logoColor=white">
+  <img alt="Firebase" src="https://img.shields.io/badge/Firebase-DD2C00?style=flat-square&logo=firebase&logoColor=white">
+  <img alt="Android and iOS" src="https://img.shields.io/badge/Android%20and%20iOS-455A64?style=flat-square&logo=&logoColor=white">
+</p>
+
+<p>
+  <a href="#games">Games</a> ·
+  <a href="#for-parents">For parents</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#tests">Tests</a>
+</p>
 
 </div>
 
----
 
-NeuroNurture is an interactive learning app that makes early childhood education fun through colorful games focused on shapes, colors, and numbers. A built-in parental dashboard lets guardians monitor skill progress and game activity — all behind a 4-digit PIN.
+<p align="center">
+  <img src="docs/start.png" alt="Start screen" width="49%">
+  <img src="docs/games.png" alt="Choose a game" width="49%">
+</p>
 
----
+## Games
 
-## Features
+| Group the Shapes | Colour Match | Sort the Numbers |
+|---|---|---|
+| ![Shape game](docs/shapes.png) | ![Colour game](docs/colours.png) | ![Number game](docs/numbers.png) |
+| Drag each shape to its outline. Trains categorization and visual processing. | Tap everything in the spoken colour. Trains color recognition and attention. | Put numbers in order, first small to large, then large to small. Trains sequencing and working memory. |
 
-**Three educational mini-games**
-- **Group the Shapes** — Drag-and-drop game where children sort shapes into matching outlines, building spatial reasoning and categorization skills.
-- **Colour Match** — Color identification challenge that trains visual perception and attention.
-- **Sort the Numbers** — Number sequencing game that alternates between ascending and descending order to develop working memory and numeracy.
+The colour and number games get harder step by step, with spoken instructions. All games have music and sound effects. Music and sounds can be turned off separately.
 
-**Parental controls & progress tracking**
-- Dashboard behind a PIN that parents set on first login. A forgotten PIN is replaced with the account password.
-- Every parent can read and change only their own data (`firestore.rules`)
-- Scores played without internet are kept on the device and sent later
-- Game scores saved to Firestore with timestamps
-- Visual analytics charts (`fl_chart`) showing skill development over time
+## For parents
 
-**Immersive audio**
-- Per-screen background music with smooth fade-in/fade-out transitions
-- Sound effects for clicks, correct answers, wrong attempts, and game-over events
-- In-app toggle to mute music and sound effects independently
+![Dashboard with a chart of the last scores](docs/dashboard.png)
 
-**Smooth experience**
-- Landscape-only layout optimized for tablets and phones
-- Lottie-animated loading screens
-- Persistent login — children resume right where they left off
+- **Progress:** games played, average, best and last score for each game, with a chart of the last 10
+- **Private:** the dashboard opens with a 4-digit PIN. A forgotten PIN can be reset with the account password
+- **Your data only:** [Firestore rules](firestore.rules) let every parent read and change only their own data
+- **Works offline:** scores played without internet are kept on the device and sent later
 
----
+## How it works
 
-## Tech Stack
+```mermaid
+flowchart LR
+    games["Three games"] -- "score" --> service["Firestore service"]
+    service --> cache["Device storage"] -- "when online" --> rules{"Firestore rules"}
+    rules --> db[("Cloud Firestore")]
+    db --> dash["Parent dashboard"]
+    pin["4-digit PIN"] --> dash
+    auth["Firebase Authentication"] --> rules
+```
 
-| Layer | Technology |
+| Part | Tools |
 |---|---|
-| UI Framework | Flutter 3.8+ (Dart) |
-| Authentication | Firebase Authentication (email/password) |
-| Database | Cloud Firestore |
-| Audio | `audioplayers` v6.6.0 |
-| Animations | `lottie` v3.3.3 |
-| Charts | `fl_chart` v1.2.0 |
-| Local Storage | `shared_preferences` v2.0.15 |
+| App | Flutter, Dart |
+| Login and data | Firebase Authentication, Cloud Firestore |
+| Charts | fl_chart |
+| Animations and audio | lottie, audioplayers |
 
----
+## Getting started
 
-## Getting Started
-
-### Prerequisites
-
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.8.0 or higher)
-- A Firebase project (free tier is sufficient)
-- An Android or iOS device / emulator
-
-### 1 — Clone the repository
+You need [Flutter](https://docs.flutter.dev/get-started/install) (tested with 3.44) and a free Firebase project.
 
 ```bash
 git clone https://github.com/Jujulka26/neuro-nurture.git
 cd neuro-nurture
-```
-
-### 2 — Install dependencies
-
-```bash
 flutter pub get
 ```
 
-### 3 — Set up Firebase
+**Connect Firebase**
 
 1. Go to the [Firebase Console](https://console.firebase.google.com/) and create a new project.
 2. **Android**: Add an Android app, download `google-services.json`, and place it in `android/app/`.
@@ -83,15 +83,13 @@ flutter pub get
 4. In **Authentication → Sign-in method**, enable **Email/Password**.
 5. In **Firestore Database**, click **Create database** (production mode), then paste [`firestore.rules`](firestore.rules) into the **Rules** tab and publish it. Test mode would let anyone read the data.
 
-### 4 — Run the app
+**Run it**
 
 ```bash
 flutter run
 ```
 
-The app turns to landscape by itself.
-
-### 5 — Run the tests
+## Tests
 
 ```bash
 flutter test
@@ -99,9 +97,7 @@ flutter test
 
 The tests play all three games from start to end, check the login, the PIN and the dashboard, and open every screen on small and large sizes. They use a pretend Firebase, so no Firebase project is needed.
 
----
-
-## Project Structure
+## Project structure
 
 ```
 lib/
@@ -133,19 +129,7 @@ test/app_test.dart             # Tests
 firestore.rules                # Who may read and change what
 ```
 
----
-
-## How to Play
-
-1. **Sign up or log in** — On first login, set a 4-digit parental PIN.
-2. **Main menu** — Tap **Play** on the start screen to reach the game selection.
-3. **Pick a game** — Choose *Group the Shapes*, *Colour Match*, or *Sort the Numbers*.
-4. **Dashboard** — Access from the main menu and enter your PIN to view your child's progress charts and score history.
-5. **Settings** — Tap the settings icon to toggle music/sound or log out.
-
----
-
-## Music Credits
+## Credits
 
 All background music is royalty-free and sourced from [freetouse.com](https://freetouse.com/music) by **Piki**.
 
@@ -154,8 +138,6 @@ All background music is royalty-free and sourced from [freetouse.com](https://fr
 | Healing Spell | Piki |
 | Kitty | Piki |
 | Happy Walking | Piki |
-
----
 
 ## License
 
